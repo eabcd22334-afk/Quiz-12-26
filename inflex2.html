@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Birthday Party — Scan Admin</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<style>
+  :root {
+    --bg: #070707;
+    --panel: #111113;
+    --line: #2a2a2e;
+    --red: #d4122e;
+    --silver: #e4e6ea;
+    --muted: #9a9ca3;
+    --ok: #3ecf8e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, "Noto Sans Bengali", sans-serif; }
+  body { min-height: 100vh; background: var(--bg); color: var(--silver); display: flex; flex-direction: column; align-items: center; padding: 18px; gap: 14px; }
+  .topbar { width: 100%; max-width: 560px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+  .topbar b { color: var(--red); }
+  .dbstate { font-size: 12.5px; color: var(--muted); }
+  .box { width: 100%; max-width: 560px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { font-size: 22px; text-align: center; }
+  .sub { font-size: 13px; color: var(--muted); text-align: center; }
+  .frame { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+  video, #preview { width: 100%; height: 100%; object-fit: contain; display: none; background: #000; }
+  .placeholder { color: var(--muted); font-size: 13px; padding: 16px; text-align: center; }
+  .guide { position: absolute; left: 3%; top: 48%; width: 70%; height: 24%; border: 2px dashed rgba(212, 18, 46, .85); border-radius: 8px; pointer-events: none; display: none; }
+  .guide span { position: absolute; top: -20px; left: 0; font-size: 11.5px; color: #ff6b7f; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .btn { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: #1b1b1e; color: var(--silver); font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+  .btn:hover { border-color: #444; }
+  .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.primary:hover { background: #a30d23; }
+  .btn.wide { grid-column: span 2; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn:focus-visible, input:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  .digits { font-size: 12.5px; color: var(--muted); background: #0a0a0b; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; word-break: break-all; }
+  .result { min-height: 110px; border-radius: 14px; border: 1px solid var(--line); background: #0a0a0b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; text-align: center; }
+  .result.invited { background: rgba(62, 207, 142, .1); border: 1.5px solid var(--ok); animation: pop .3s ease; }
+  .result.rejected { background: rgba(212, 18, 46, .12); border: 1.5px solid var(--red); }
+  .result.warn { background: rgba(240, 180, 40, .1); border: 1.5px solid #f0b428; }
+  @keyframes pop { from { transform: scale(.95); opacity: .5; } to { transform: scale(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .result.invited { animation: none; } }
+  .big-ok { font-size: 34px; font-weight: 800; color: var(--ok); }
+  .big-no { font-size: 20px; font-weight: 700; color: #ff6b7f; }
+  .big-warn { font-size: 18px; font-weight: 700; color: #f0b428; }
+  .who { font-size: 18px; font-weight: 600; }
+  .meta { font-size: 12.5px; color: var(--muted); }
+  .manual { display: flex; gap: 8px; }
+  input[type=text] { flex: 1; min-width: 0; padding: 11px 13px; border-radius: 9px; border: 1px solid var(--line); background: #0a0a0b; color: var(--silver); font-size: 15px; outline: none; }
+  input[type=text]:focus { border-color: var(--red); }
+  .stats { width: 100%; max-width: 1080px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; font-size: 13px; color: var(--muted); }
+  .stat b { display: block; font-size: 22px; color: var(--silver); }
+  .stat.red b { color: var(--red); }
+  .stat.ok b { color: var(--ok); }
+  .list-box { width: 100%; max-width: 1080px; }
+  .list-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .list-head input { max-width: 280px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  td.cardcell .nm { font-weight: 600; }
+  td.cardcell .sm { font-size: 12.5px; color: var(--muted); font-family: "Courier New", monospace; letter-spacing: .5px; }
+  th:last-child, td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; }
+  td.num { font-family: "Courier New", monospace; letter-spacing: 1px; }
+  .tag { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+  .tag.in { background: rgba(62, 207, 142, .14); color: var(--ok); }
+  .tag.wait { background: #1b1b1e; color: var(--muted); }
+  .mini { padding: 6px 10px; font-size: 12.5px; margin-right: 4px; }
+  .mini.del:hover { border-color: var(--red); color: #ff6b7f; }
+  .empty { padding: 22px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span>Birthday Party <b>Scan Admin</b></span>
+  <a href="index.html" style="color:#e4e6ea;text-decoration:none;font-size:13px;border:1px solid #2a2a2e;padding:6px 12px;border-radius:8px">কার্ড ইস্যু পেজ</a>
+  <span class="dbstate" id="dbState">● সংযোগ হচ্ছে...</span>
+</div>
+
+<div class="stats" style="max-width:560px">
+  <div class="stat"><b id="stTotal">0</b>মোট কার্ড</div>
+  <div class="stat ok"><b id="stIn">0</b>এখন ভেতরে আছে</div>
+  <div class="stat red"><b id="stWait">0</b>এখনো আসেনি</div>
+  
+</div>
+
+<div class="box">
+  <div>
+    <h1>স্বাগতম</h1>
+    <p class="sub">কার্ডের নাম্বার ক্যামেরায় ধরুন বা ছবি দিন</p>
+  </div>
+
+  <div class="frame">
+    <span class="placeholder" id="placeholder">ক্যামেরা চালু করুন অথবা কার্ডের ছবি সিলেক্ট করুন</span>
+    <video id="video" autoplay playsinline muted></video>
+    <img id="preview" alt="কার্ডের ছবি" />
+    <div class="guide" id="guide"><span>কার্ড নাম্বার এই ঘরের ভেতরে রাখুন</span></div>
+  </div>
+
+  <div class="controls">
+    <button type="button" class="btn primary" id="camBtn">ক্যামেরা চালু করুন</button>
+    <label class="btn" for="galleryInput">গ্যালারি থেকে ছবি</label>
+    <input type="file" id="galleryInput" accept="image/*" hidden />
+    <button type="button" class="btn wide" id="scanBtn" disabled>এখনই স্ক্যান করুন</button>
+  </div>
+
+  <div class="digits" id="digits">পঠিত ডিজিট: —</div>
+
+  <div class="result" id="result">
+    <span class="meta">স্ক্যানের অপেক্ষায়...</span>
+  </div>
+
+  <div class="manual">
+    <input type="text" id="manualNum" inputmode="numeric" placeholder="অথবা ১৬ ডিজিটের নাম্বার লিখুন" autocomplete="off" />
+    <button type="button" class="btn primary" id="manualBtn">চেক</button>
+  </div>
+</div>
+
+<div class="box list-box" style="max-width:900px">
+  <div class="list-head">
+    <h2>ইস্যু করা কার্ড</h2>
+    <div class="row"><input type="text" id="search" placeholder="নাম বা নাম্বার দিয়ে খুঁজুন" autocomplete="off" /><button type="button" class="btn mini del" id="delAllBtn">সব মুছুন</button></div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>কার্ড</th><th>অবস্থা</th><th>মুছুন</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div id="empty" class="empty" style="display:none">এখনো কোনো কার্ড ইস্যু করা হয়নি।</div>
+  </div>
+</div>
+
+<canvas id="work" hidden></canvas>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAaUhQqqjEGC_jaZRueOtxRQUeDN8v1wpE",
+    authDomain: "invitation-e30e7.firebaseapp.com",
+    databaseURL: "https://invitation-e30e7-default-rtdb.firebaseio.com",
+    projectId: "invitation-e30e7",
+    storageBucket: "invitation-e30e7.firebasestorage.app",
+    messagingSenderId: "438249184248",
+    appId: "1:438249184248:web:ad84cc03e8f620a24e540d"
+  };
+  const db = getDatabase(initializeApp(firebaseConfig));
+
+  let cards = {};
+  const $ = (id) => document.getElementById(id);
+  const video = $("video"), preview = $("preview"), placeholder = $("placeholder"), guide = $("guide");
+  const camBtn = $("camBtn"), scanBtn = $("scanBtn"), galleryInput = $("galleryInput");
+  const digitsBar = $("digits"), resultBox = $("result");
+  const work = $("work"), wctx = work.getContext("2d", { willReadFrequently: true });
+
+  let stream = null, timer = null, activeSource = null, busy = false, worker = null;
+
+  onValue(ref(db, "cards"), (snap) => {
+    cards = snap.val() || {};
+    $("dbState").textContent = `● সংযুক্ত (${Object.keys(cards).length} কার্ড)`;
+    $("dbState").style.color = "#3ecf8e";
+    renderList();
+  }, () => {
+    $("dbState").textContent = "● ডাটাবেজ পড়া যাচ্ছে না";
+    $("dbState").style.color = "#ff6b7f";
+  });
+
+  // ---------- তালিকা (লাইভ) ----------
+    const tbody = $("tbody");
+
+  function fmtTime(ts) {
+    const d = new Date(ts);
+    return d.toLocaleString("bn-BD", { dateStyle: "short", timeStyle: "short" });
+  }
+
+  function renderList() {
+    const q = $("search").value.trim().toLowerCase().replace(/\s+/g, " ");
+    const all = Object.entries(cards).map(([k, v]) => ({ key: k, ...v }));
+    const inCount = all.filter((c) => c.checkedIn).length;
+    $("stTotal").textContent = all.length;
+    $("stIn").textContent = inCount;
+    $("stWait").textContent = all.length - inCount;
+
+    const rows = all
+      .filter((c) => !q || (c.name || "").toLowerCase().includes(q) || c.key.includes(q.replace(/\s/g, "")))
+      .sort((a, b) => (b.issuedAt || 0) - (a.issuedAt || 0));
+
+    tbody.textContent = "";
+    $("empty").style.display = rows.length ? "none" : "block";
+    for (const c of rows) {
+      const tr = document.createElement("tr");
+      const td = (text, cls) => { const t = document.createElement("td"); t.textContent = text; if (cls) t.className = cls; tr.appendChild(t); return t; };
+      const cc = document.createElement("td");
+      cc.className = "cardcell";
+      const nm = document.createElement("div"); nm.className = "nm"; nm.textContent = c.name || "—";
+      const sm = document.createElement("div"); sm.className = "sm"; sm.textContent = (c.number || c.key) + (c.validThru ? "  ·  " + c.validThru : "");
+      cc.append(nm, sm);
+      tr.appendChild(cc);
+
+      const st = document.createElement("td");
+      const tag = document.createElement("span");
+      tag.className = "tag " + (c.checkedIn ? "in" : "wait");
+      tag.textContent = c.checkedIn ? "প্রবেশ করেছে" + (c.checkedInAt ? " · " + fmtTime(c.checkedInAt) : "") : "আসেনি";
+      st.appendChild(tag);
+      tr.appendChild(st);
+
+      const act = document.createElement("td");
+      const del = document.createElement("button");
+      del.className = "btn mini del"; del.textContent = "🗑 মুছুন";
+      del.addEventListener("click", async () => {
+        if (!confirm(`"${c.name}" এর কার্ড মুছে ফেলবেন?`)) return;
+        try { await remove(ref(db, "cards/" + c.key)); } catch (e) { alert("মোছা যায়নি। Firebase Rules দেখুন।"); }
+      });
+      act.append(del);
+      tr.appendChild(act);
+      tbody.appendChild(tr);
+    }
+  }
+
+  $("search").addEventListener("input", renderList);
+
+  $("delAllBtn").addEventListener("click", async () => {
+    const n = Object.keys(cards).length;
+    if (!n) { alert("মোছার মতো কোনো কার্ড নেই।"); return; }
+    if (!confirm(`সব ${n}টি কার্ড মুছে ফেলবেন? এটা ফেরানো যাবে না।`)) return;
+    if (prompt('নিশ্চিত করতে "DELETE" লিখুন') !== "DELETE") return;
+    try { await remove(ref(db, "cards")); } catch (e) { alert("মোছা যায়নি। Firebase Rules দেখুন।"); }
+  });
+
+  // ---------- মিলানো ----------
+  // OCR-এ এক-দুটো ডিজিট ভুল হতে পারে, তাই স্ক্যানে সর্বোচ্চ ২টি ভুল সহ্য করা হয়
+  function findCard(digits, maxErr) {
+    let best = null;
+    for (const key of Object.keys(cards)) {
+      if (key.length !== 16) continue;
+      for (let i = 0; i + 16 <= digits.length; i++) {
+        let err = 0;
+        for (let j = 0; j < 16 && err <= maxErr; j++) if (digits[i + j] !== key[j]) err++;
+        if (err <= maxErr && (!best || err < best.err)) best = { key, err };
+      }
+    }
+    return best;
+  }
+
+  function show(cls, parts) {
+    resultBox.className = "result " + cls;
+    resultBox.textContent = "";
+    for (const [text, c] of parts) {
+      const d = document.createElement("div");
+      d.className = c; d.textContent = text;
+      resultBox.appendChild(d);
+    }
+  }
+
+  async function verify(digits, maxErr) {
+    const hit = digits.length >= 16 ? findCard(digits, maxErr) : null;
+    if (!hit) {
+      show("rejected", [["অননুমোদিত কার্ড", "big-no"], ["এই নাম্বারে কোনো কার্ড ইস্যু করা নেই।", "meta"]]);
+      return false;
+    }
+    const c = cards[hit.key];
+    if (c.checkedIn) {
+      const t = c.checkedInAt ? new Date(c.checkedInAt).toLocaleString("bn-BD", { dateStyle: "short", timeStyle: "short" }) : "";
+      show("warn", [["আমন্ত্রিত — আগেই স্ক্যান হয়েছে", "big-warn"], [c.name, "who"], [`কার্ড: ${c.number} ${t ? "· প্রথম স্ক্যান: " + t : ""}`, "meta"]]);
+    } else {
+      show("invited", [["আমন্ত্রিত", "big-ok"], [c.name, "who"], [`কার্ড: ${c.number} · Valid thru ${c.validThru}`, "meta"]]);
+      try { await update(ref(db, "cards/" + hit.key), { checkedIn: true, checkedInAt: Date.now() }); } catch (e) { console.warn(e); }
+    }
+    return true;
+  }
+
+  // ---------- OCR ----------
+  async function getWorker() {
+    if (worker) return worker;
+    worker = await Tesseract.createWorker("eng");
+    await worker.setParameters({
+      tessedit_char_whitelist: "0123456789 ",
+      tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK
+    });
+    return worker;
+  }
+
+  // সোর্স থেকে একটি অংশ কেটে, সাদা-কালো ও কনট্রাস্ট বাড়িয়ে canvas-এ আঁকে
+  function prepare(src, sw, sh, fx, fy, fw, fh) {
+    const x = Math.floor(sw * fx), y = Math.floor(sh * fy), w = Math.floor(sw * fw), h = Math.floor(sh * fh);
+    const scale = Math.min(2, 1800 / w);
+    work.width = Math.floor(w * scale);
+    work.height = Math.floor(h * scale);
+    wctx.drawImage(src, x, y, w, h, 0, 0, work.width, work.height);
+    const img = wctx.getImageData(0, 0, work.width, work.height);
+    const p = img.data;
+    let sum = 0;
+    for (let i = 0; i < p.length; i += 4) { const g = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; p[i] = g; sum += g; }
+    const invert = sum / (p.length / 4) < 128; // কালো ব্যাকগ্রাউন্ডে সাদা লেখা → উল্টে নেওয়া
+    for (let i = 0; i < p.length; i += 4) {
+      let v = (p[i] - 128) * 1.8 + 128;
+      v = Math.max(0, Math.min(255, v));
+      if (invert) v = 255 - v;
+      p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255;
+    }
+    wctx.putImageData(img, 0, 0);
+  }
+
+  async function ocrOnce() {
+    const w = await getWorker();
+    const { data } = await w.recognize(work);
+    return data.text.replace(/\D/g, "");
+  }
+
+  async function scan(src, sw, sh) {
+    if (busy || !sw || !sh) return;
+    busy = true;
+    scanBtn.disabled = true;
+    scanBtn.textContent = "স্ক্যান হচ্ছে...";
+    show("", [["কার্ডের নাম্বার পড়া হচ্ছে...", "meta"]]);
+    try {
+      // ধাপ ১: নাম্বারের জায়গা, ধাপ ২: পুরো ছবি
+      const passes = [[0.03, 0.56, 0.8, 0.2], [0, 0, 1, 1]];
+      let lastDigits = "";
+      for (const p of passes) {
+        prepare(src, sw, sh, ...p);
+        const digits = await ocrOnce();
+        lastDigits = digits || lastDigits;
+        digitsBar.textContent = "পঠিত ডিজিট: " + (digits || "কিছু পাওয়া যায়নি");
+        if (digits.length >= 16 && findCard(digits, 2)) {
+          await verify(digits, 2);
+          if (timer) clearInterval(timer);
+          return;
+        }
+      }
+      if (lastDigits.length >= 12) {
+        await verify(lastDigits, 2);
+      } else {
+        show("rejected", [["নাম্বার স্পষ্ট নয়", "big-no"], ["নাম্বারটি ড্যাশ-লাইন ঘরের ভেতরে পুরোপুরি দেখা যায় এমনভাবে ধরুন।", "meta"]]);
+      }
+    } catch (err) {
+      console.error(err);
+      show("rejected", [["স্ক্যান ব্যর্থ হয়েছে", "big-no"], ["ইন্টারনেট সংযোগ দেখুন, তারপর আবার চেষ্টা করুন।", "meta"]]);
+    } finally {
+      busy = false;
+      scanBtn.disabled = !activeSource;
+      scanBtn.textContent = "এখনই স্ক্যান করুন";
+    }
+  }
+
+  function scanActive() {
+    if (activeSource === "camera") return scan(video, video.videoWidth, video.videoHeight);
+    if (activeSource === "gallery") return scan(preview, preview.naturalWidth, preview.naturalHeight);
+  }
+
+  // ---------- ক্যামেরা / গ্যালারি ----------
+  function stopCamera() {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    video.srcObject = null;
+    video.style.display = "none";
+    clearInterval(timer);
+    camBtn.textContent = "ক্যামেরা চালু করুন";
+  }
+
+  camBtn.addEventListener("click", async () => {
+    if (stream) {
+      stopCamera();
+      activeSource = null;
+      guide.style.display = "none";
+      scanBtn.disabled = true;
+      placeholder.style.display = "block";
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 } }, audio: false });
+      preview.style.display = "none";
+      placeholder.style.display = "none";
+      video.srcObject = stream;
+      video.style.display = "block";
+      guide.style.display = "block";
+      activeSource = "camera";
+      camBtn.textContent = "ক্যামেরা বন্ধ করুন";
+      scanBtn.disabled = false;
+      show("", [["ক্যামেরা চালু — নাম্বার স্ক্যান হচ্ছে...", "meta"]]);
+      timer = setInterval(() => { if (!busy) scan(video, video.videoWidth, video.videoHeight); }, 4000);
+    } catch (e) {
+      placeholder.style.display = "block";
+      alert("ক্যামেরা চালু করা যায়নি। ব্রাউজারে ক্যামেরার পারমিশন দিন অথবা গ্যালারি থেকে ছবি সিলেক্ট করুন।");
+    }
+  });
+
+  galleryInput.addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    stopCamera();
+    guide.style.display = "none";
+    placeholder.style.display = "none";
+    const r = new FileReader();
+    r.onload = (ev) => {
+      preview.onload = () => {
+        preview.style.display = "block";
+        activeSource = "gallery";
+        scanBtn.disabled = false;
+        scan(preview, preview.naturalWidth, preview.naturalHeight);
+      };
+      preview.src = ev.target.result;
+    };
+    r.readAsDataURL(f);
+    galleryInput.value = "";
+  });
+
+  scanBtn.addEventListener("click", scanActive);
+
+  $("manualBtn").addEventListener("click", () => {
+    const d = $("manualNum").value.replace(/\D/g, "");
+    if (!d) return;
+    digitsBar.textContent = "লেখা নাম্বার: " + d;
+    verify(d, 0);
+  });
+  $("manualNum").addEventListener("keydown", (e) => { if (e.key === "Enter") $("manualBtn").click(); });
+</script>
+</body>
+</html>>
