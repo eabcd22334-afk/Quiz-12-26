@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Birthday Card Issuer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #070707;
+    --panel: #111113;
+    --line: #2a2a2e;
+    --red: #d4122e;
+    --red-dark: #a30d23;
+    --silver: #e4e6ea;
+    --muted: #9a9ca3;
+    --ok: #3ecf8e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, "Noto Sans Bengali", sans-serif; }
+  body { min-height: 100vh; background: var(--bg); color: var(--silver); padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+  .topbar { width: 100%; max-width: 1080px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand { font-weight: 700; letter-spacing: .5px; }
+  .brand b { color: var(--red); }
+  .link { color: var(--silver); text-decoration: none; font-size: 14px; border: 1px solid var(--line); padding: 8px 14px; border-radius: 8px; }
+  .link:hover { border-color: var(--red); }
+  .main { width: 100%; max-width: 1080px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; }
+  @media (max-width: 860px) { .main { grid-template-columns: 1fr; } }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .canvas-wrap { width: 100%; aspect-ratio: 3 / 2; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+  canvas { width: 100%; height: 100%; display: block; }
+  .under { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 13px; color: var(--muted); gap: 10px; flex-wrap: wrap; }
+  .badge { padding: 5px 12px; border-radius: 999px; background: #1b1b1e; }
+  .badge.ok { background: rgba(62, 207, 142, .14); color: var(--ok); }
+  .badge.err { background: rgba(212, 18, 46, .16); color: #ff6b7f; }
+  .file-label { color: var(--red); cursor: pointer; text-decoration: underline; }
+  h2 { font-size: 20px; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: var(--muted); line-height: 1.5; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  label { font-size: 13px; color: var(--muted); }
+  input[type=text], input[type=password] { width: 100%; padding: 11px 13px; border-radius: 9px; border: 1px solid var(--line); background: #0a0a0b; color: var(--silver); font-size: 15px; outline: none; }
+  input:focus-visible, button:focus-visible, .link:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  input:focus { border-color: var(--red); }
+  .row { display: flex; gap: 8px; }
+  .btn { padding: 11px 16px; border-radius: 9px; border: 1px solid var(--line); background: #1b1b1e; color: var(--silver); font-size: 14px; font-weight: 600; cursor: pointer; }
+  .btn:hover { border-color: #444; }
+  .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.primary:hover { background: var(--red-dark); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="brand">Birthday Card <b>Issuer</b></span>
+
+</div>
+
+<div class="main">
+  <div class="box">
+    <div class="canvas-wrap"><canvas id="cardCanvas" width="1536" height="1024"></canvas></div>
+    <div class="under">
+      <span id="statusBadge" class="badge">ড্রাফট — ইস্যু করা হয়নি</span>
+      <label class="file-label" for="imgUpload">কার্ডের ছবি বদলান</label>
+      <input type="file" id="imgUpload" accept="image/*" hidden />
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>নতুন কার্ড ইস্যু</h2>
+    <p class="sub">ইস্যু করলে কার্ড নাম্বার Firebase-এ সেভ হবে। ওয়েলকাম পেজ সেই নাম্বার দেখে "আমন্ত্রিত" দেখাবে।</p>
+
+    <div class="field">
+      <label for="holderName">কার্ডধারীর নাম</label>
+      <input type="text" id="holderName" placeholder="যেমন: JOHIRUL ISLAM SAGOR" autocomplete="off" maxlength="28" />
+    </div>
+    <div class="field">
+      <label for="validThru">Valid thru (মাস / বছর)</label>
+      <input type="text" id="validThru" inputmode="numeric" placeholder="MM / YY" maxlength="7" autocomplete="off" />
+    </div>
+    <div class="field">
+      <label for="cardNumber">কার্ড নাম্বার</label>
+      <div class="row">
+        <input type="text" id="cardNumber" readonly />
+        <button type="button" class="btn" id="regenBtn">নতুন</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="issueBtn">ইস্যু করুন</button>
+      <button type="button" class="btn" id="downloadBtn" disabled>ডাউনলোড</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, get, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAaUhQqqjEGC_jaZRueOtxRQUeDN8v1wpE",
+    authDomain: "invitation-e30e7.firebaseapp.com",
+    databaseURL: "https://invitation-e30e7-default-rtdb.firebaseio.com",
+    projectId: "invitation-e30e7",
+    storageBucket: "invitation-e30e7.firebasestorage.app",
+    messagingSenderId: "438249184248",
+    appId: "1:438249184248:web:ad84cc03e8f620a24e540d"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getDatabase(app);
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- কার্ড আঁকা ----------
+  const W = 1536, H = 1024;
+  const canvas = $("cardCanvas");
+  const ctx = canvas.getContext("2d");
+  const nameInput = $("holderName");
+  const validInput = $("validThru");
+  const numInput = $("cardNumber");
+  const issueBtn = $("issueBtn");
+  const downloadBtn = $("downloadBtn");
+  const badge = $("statusBadge");
+
+  const cardImg = new Image();
+  if (location.protocol.startsWith("http")) cardImg.crossOrigin = "anonymous";
+  let imgReady = false;
+  let isIssued = false;
+
+  function luhnCheckDigit(body) {
+    let sum = 0;
+    for (let i = 0; i < body.length; i++) {
+      let d = +body[body.length - 1 - i];
+      if (i % 2 === 0) { d *= 2; if (d > 9) d -= 9; }
+      sum += d;
+    }
+    return (10 - (sum % 10)) % 10;
+  }
+  function generateCardNumber() {
+    let body = "4";
+    for (let i = 0; i < 14; i++) body += Math.floor(Math.random() * 10);
+    return (body + luhnCheckDigit(body)).replace(/(\d{4})(?=\d)/g, "$1 ");
+  }
+
+  function sampleBg() {
+    try {
+      const a = ctx.getImageData(796, 900, 6, 6).data;
+      const b = ctx.getImageData(1014, 900, 6, 6).data;
+      const avg = (i) => Math.round((a[i] + b[i]) / 2);
+      return `rgb(${avg(0)},${avg(1)},${avg(2)})`;
+    } catch (e) { return "#050505"; }
+  }
+
+  const FONT = "Orbitron, 'Bank Gothic', 'DejaVu Sans Mono', 'Courier New', monospace";
+
+  function silver(y0, y1) {
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.5, "#b9bdc4");
+    g.addColorStop(1, "#e3e5e9");
+    return g;
+  }
+
+  // টেক্সট আঁকে: নির্দিষ্ট প্রস্থে বসানোর জন্য letter-spacing হিসাব করে
+  function drawSpaced(text, x, baseline, size, targetW, maxSpacing) {
+    let sz = size, sp = 0;
+    for (;;) {
+      ctx.font = `700 ${sz}px ${FONT}`;
+      if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+      const natural = ctx.measureText(text).width;
+      sp = text.length > 1 ? (targetW - natural) / (text.length - 1) : 0;
+      if (sp >= 0 || sz <= 20) break;
+      sz -= 2;
+    }
+    sp = Math.max(0, Math.min(sp, maxSpacing));
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,.65)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = silver(baseline - sz * 0.75, baseline + 4);
+    if ("letterSpacing" in ctx) {
+      ctx.letterSpacing = sp + "px";
+      ctx.fillText(text, x, baseline);
+      ctx.letterSpacing = "0px";
+    } else {
+      let cx = x;
+      for (const ch of text) { ctx.fillText(ch, cx, baseline); cx += ctx.measureText(ch).width + sp; }
+    }
+    ctx.restore();
+  }
+
+  function drawCard() {
+    ctx.clearRect(0, 0, W, H);
+    if (imgReady) {
+      ctx.drawImage(cardImg, 0, 0, W, H);
+    } else {
+      ctx.fillStyle = "#050505";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#9a9ca3";
+      ctx.font = "600 34px sans-serif";
+      ctx.fillText("birthday_card_clean.png পাওয়া যায়নি — নিচ থেকে ছবি সিলেক্ট করুন", 60, 120);
+    }
+
+    const num = numInput.value.trim();
+    const name = nameInput.value.trim().toUpperCase();
+    const valid = validInput.value.trim();
+
+    // টেমপ্লেটে ছাপা "MM / YY" ঢেকে দিয়ে আসল তারিখ বসানো
+    if (valid) {
+      ctx.fillStyle = sampleBg();
+      ctx.fillRect(812, 878, 210, 56);
+      drawSpaced(valid, 822, 918, 40, 150, 14);
+    }
+
+    // কার্ড নাম্বার: বড়, রুপালি, চার ভাগে (নমুনা ছবির মতো)
+    if (num) drawSpaced(num, 112, 720, 74, 1033, 40);
+
+    // কার্ডধারীর নাম: "CARD HOLDER" লেখার নিচে, ফাঁকা ফাঁকা অক্ষরে
+    if (name) drawSpaced(name, 192, 925, 50, Math.min(450, 36 * name.length + 60), 22);
+  }
+
+  document.fonts.load("700 74px Orbitron").then(drawCard).catch(() => {});
+
+  cardImg.onload = () => { imgReady = true; drawCard(); };
+  cardImg.onerror = () => { imgReady = false; drawCard(); };
+  cardImg.src = "birthday_card_clean.png";
+
+  $("imgUpload").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => { cardImg.removeAttribute("crossorigin"); cardImg.src = ev.target.result; resetIssued(); };
+    r.readAsDataURL(f);
+  });
+
+  function setBadge(text, cls) { badge.textContent = text; badge.className = "badge" + (cls ? " " + cls : ""); }
+  function resetIssued() {
+    if (!isIssued) return;
+    isIssued = false;
+    downloadBtn.disabled = true;
+    issueBtn.textContent = "ইস্যু করুন";
+    setBadge("ড্রাফট — ইস্যু করা হয়নি");
+  }
+
+  // Valid thru ফরম্যাট: 1226 → 12 / 26
+  validInput.addEventListener("input", () => {
+    const d = validInput.value.replace(/\D/g, "").slice(0, 4);
+    validInput.value = d.length > 2 ? d.slice(0, 2) + " / " + d.slice(2) : d;
+    resetIssued(); drawCard();
+  });
+  nameInput.addEventListener("input", () => { resetIssued(); drawCard(); });
+  $("regenBtn").addEventListener("click", () => { numInput.value = generateCardNumber(); resetIssued(); drawCard(); });
+
+  // ---------- ইস্যু ----------
+  issueBtn.addEventListener("click", async () => {
+    const name = nameInput.value.trim().toUpperCase();
+    const valid = validInput.value.trim();
+    if (!name) { alert("আগে কার্ডধারীর নাম লিখুন।"); nameInput.focus(); return; }
+    if (!/^\d{2} \/ \d{2}$/.test(valid)) { alert("Valid thru এভাবে দিন: MM / YY (যেমন 12 / 27)"); validInput.focus(); return; }
+
+    issueBtn.disabled = true;
+    issueBtn.textContent = "সেভ হচ্ছে...";
+    try {
+      let raw = numInput.value.replace(/\s+/g, "");
+      // একই নাম্বার আগে থাকলে নতুন বানানো
+      for (let i = 0; i < 5; i++) {
+        const snap = await get(ref(db, "cards/" + raw));
+        if (!snap.exists()) break;
+        numInput.value = generateCardNumber();
+        raw = numInput.value.replace(/\s+/g, "");
+      }
+      await set(ref(db, "cards/" + raw), {
+        number: numInput.value.trim(),
+        name,
+        validThru: valid,
+        issuedAt: Date.now(),
+        checkedIn: false
+      });
+      isIssued = true;
+      downloadBtn.disabled = false;
+      issueBtn.textContent = "ইস্যু সম্পন্ন ✓";
+      setBadge("কার্ড ইস্যু হয়েছে ও Firebase-এ সেভ হয়েছে", "ok");
+      drawCard();
+    } catch (err) {
+      console.error(err);
+      issueBtn.textContent = "ইস্যু করুন";
+      setBadge("সেভ হয়নি — Firebase Rules-এ write অনুমতি দিন", "err");
+    } finally {
+      issueBtn.disabled = false;
+    }
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    if (downloadBtn.disabled) return;
+    try {
+      const a = document.createElement("a");
+      a.download = `${(nameInput.value.trim() || "Card").replace(/\s+/g, "_")}_Birthday_Card.png`;
+      a.href = canvas.toDataURL("image/png");
+      a.click();
+    } catch (e) {
+      alert("ডাউনলোড হয়নি। ফাইলটি ওয়েবসাইটে (GitHub Pages ইত্যাদি) হোস্ট করে খুলুন, অথবা কার্ডের ছবি সিলেক্ট করে নিন।");
+    }
+  });
+
+
+  numInput.value = generateCardNumber();
+  drawCard();
+</script>
+</body>
+</html>
